@@ -45,12 +45,13 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     private var playerId = 2
     private var useGyro = false
+    private var invertAxes = false
     private var firePressed = 0
 
-    private var rawRoll = 0f
-    private var rawPitch = 0f
-    private var zeroRoll = 0f
-    private var zeroPitch = 0f
+    private var rawGx = 0f
+    private var rawGy = 0f
+    private var zeroGx = 0f
+    private var zeroGy = 0f
     private var paddleX = 0f
     private var paddleY = 0f
     private var lastEventSeq = -1
@@ -194,17 +195,21 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             LinearLayout.LayoutParams(0, WRAP_CONTENT, 0.8f))
         root.addView(modeRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = 12 })
 
-        // Bottom Calibrate + Fire Row
+        // Bottom Calibrate + Invert + Fire Row
         val actRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        btnCalibrate = makeBtn("صفر کردن ژیروسکوپ", "#064E3B", "#6EE7B7") {
-            zeroRoll = rawRoll
-            zeroPitch = rawPitch
+        btnCalibrate = makeBtn("صفر ژیرو", "#064E3B", "#6EE7B7") {
+            zeroGx = rawGx
+            zeroGy = rawGy
             paddleX = 0f
             paddleY = 0f
             padView.updatePreview(0f, 0f)
             vibrateMs(30)
         }
-        btnFire = makeBtn("شوت / شلیک (SMASH)", "#BE123C", "#FFFFFF") {}.apply {
+        val btnInvert = makeBtn("معکوس", "#1E293B", "#FBBF24") {
+            invertAxes = !invertAxes
+            vibrateMs(20)
+        }
+        btnFire = makeBtn("شوت / شلیک", "#BE123C", "#FFFFFF") {}.apply {
             setOnTouchListener { _, ev ->
                 when (ev.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
@@ -218,8 +223,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 false
             }
         }
-        actRow.addView(btnCalibrate, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = 8 })
-        actRow.addView(btnFire, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        actRow.addView(btnCalibrate, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = 6 })
+        actRow.addView(btnInvert, LinearLayout.LayoutParams(0, WRAP_CONTENT, 0.7f).apply { marginEnd = 6 })
+        actRow.addView(btnFire, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1.1f))
         root.addView(actRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
         setContentView(root)
@@ -251,8 +257,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         useGyro = !useGyro
         padView.touchControlEnabled = !useGyro
         if (useGyro) {
-            zeroRoll = rawRoll
-            zeroPitch = rawPitch
+            zeroGx = rawGx
+            zeroGy = rawGy
             btnInputMode.text = "حالت: ژیروسکوپ"
             btnInputMode.setTextColor(Color.parseColor("#34D399"))
         } else {
@@ -325,22 +331,24 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     override fun onSensorChanged(event: SensorEvent) {
         if (event.sensor.type == Sensor.TYPE_GAME_ROTATION_VECTOR) {
             val rotMat = FloatArray(9)
-            val orient = FloatArray(3)
             SensorManager.getRotationMatrixFromVector(rotMat, event.values)
-            SensorManager.getOrientation(rotMat, orient)
-            rawRoll = Math.toDegrees(orient[2].toDouble()).toFloat()
-            rawPitch = Math.toDegrees(orient[1].toDouble()).toFloat()
+            // Gravity vector in device coordinates: rotMat[6]=X (right+), rotMat[7]=Y (top+)
+            rawGx = rotMat[6]
+            rawGy = rotMat[7]
         } else if (event.sensor.type == Sensor.TYPE_ACCELEROMETER) {
             val ax = event.values[0]
             val ay = event.values[1]
             val az = event.values[2]
-            rawRoll = Math.toDegrees(atan2(-ax.toDouble(), sqrt((ay * ay + az * az).toDouble()))).toFloat()
-            rawPitch = Math.toDegrees(atan2(ay.toDouble(), az.toDouble())).toFloat()
+            val mag = sqrt((ax * ax + ay * ay + az * az).toDouble()).toFloat().coerceAtLeast(1f)
+            rawGx = ax / mag
+            rawGy = ay / mag
         }
 
         if (useGyro) {
-            val nx = ((rawRoll - zeroRoll) / 30f).coerceIn(-1f, 1f)
-            val ny = ((rawPitch - zeroPitch) / 30f).coerceIn(-1f, 1f)
+            val sign = if (invertAxes) -1f else 1f
+            // Tilt right -> +nx, tilt top forward -> rotMat[7] > 0 -> -ny (up on screen)
+            val nx = (sign * (rawGx - zeroGx) / 0.50f).coerceIn(-1f, 1f)
+            val ny = (sign * -(rawGy - zeroGy) / 0.50f).coerceIn(-1f, 1f)
             paddleX = paddleX * 0.65f + nx * 0.35f
             paddleY = paddleY * 0.65f + ny * 0.35f
             padView.updatePreview(paddleX, paddleY)
@@ -349,3 +357,4 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
 }
+
