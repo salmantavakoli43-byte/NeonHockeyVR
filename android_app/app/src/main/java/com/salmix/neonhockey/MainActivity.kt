@@ -204,7 +204,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             padView.updatePreview(0f, 0f)
             vibrateMs(30)
         }
-        btnFire = makeBtn("شوت / شلیک (SMASH)", "#BE123C", "#FFFFFF").apply {
+        btnFire = makeBtn("شوت / شلیک (SMASH)", "#BE123C", "#FFFFFF") {}.apply {
             setOnTouchListener { _, ev ->
                 when (ev.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
